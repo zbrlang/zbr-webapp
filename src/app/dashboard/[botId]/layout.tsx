@@ -49,6 +49,7 @@ export default function BotLayout({
           setRemainingTime(0);
           setProcessStatus("stopped");
           setStartedAt(null);
+          fetch(`/api/bots/${botId}/stop`, { method: "POST" }).catch(() => {});
         } else {
           setRemainingTime(remaining);
         }
