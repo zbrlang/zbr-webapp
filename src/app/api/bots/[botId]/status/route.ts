@@ -11,8 +11,34 @@ export async function GET(
     const { botId } = await params;
     const discordId = await getDiscordId();
 
-    const status = await botService.getStatus(discordId, botId);
-    return createApiResponse(status);
+    const stored = await botService.getStatus(discordId, botId);
+    const storedStatus = stored?.processStatus || "stopped";
+
+    let processStatus: string = storedStatus;
+    let startedAt: number | null = stored?.startedAt ?? null;
+
+    try {
+      const res = await fetch(
+        `${process.env.ZBR_SERVER_URL}/status/${discordId}/${botId}`,
+        {
+          headers: { "X-ZBR-Secret": process.env.ZBR_SECRET || "" },
+          cache: "no-store",
+        },
+      );
+
+      if (res.ok) {
+        const runner = await res.json();
+        processStatus = runner.status === "running" ? "running" : "stopped";
+        startedAt = processStatus === "running" ? runner.startedAt ?? null : null;
+      }
+    } catch {
+    }
+
+    return createApiResponse({
+      ...stored,
+      processStatus,
+      startedAt,
+    });
   } catch (error) {
     return handleApiError(error);
   }
