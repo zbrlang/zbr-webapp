@@ -63,7 +63,7 @@ export async function POST(
       const config = JSON.parse(entry.getData().toString("utf8"));
       await botRef.collection("config").doc("status").set(config, { merge: true });
     } else if (entry.entryName === "zbr.db") {
-      const dbPath = path.join("/tmp", `import_${botId}.db`);
+      const dbPath = path.join("/tmp", `import_${botId}_${Date.now()}.db`);
       fs.writeFileSync(dbPath, entry.getData());
       const sqliteDb = new Database(dbPath, { readonly: true });
       
