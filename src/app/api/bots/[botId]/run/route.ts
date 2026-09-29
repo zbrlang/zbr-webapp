@@ -14,12 +14,6 @@ export async function POST(
 
     const projectData = await generateBotProject(discordId, botId);
 
-    console.log("DiscordId:", discordId, "BotId:", botId);
-    console.log("Generated project data:", JSON.stringify(projectData, null, 2));
-    console.log("Full .env string:", projectData.envFile);
-    console.log("Full zbr.json string:", projectData.zbrJson);
-    projectData.commands.forEach((cmd, i) => console.log("Command [" + i + "] content:", cmd.content));
-
 
     const response = await fetch(`${process.env.ZBR_SERVER_URL}/run`, {
       method: "POST",
