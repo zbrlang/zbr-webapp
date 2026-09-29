@@ -1441,6 +1441,13 @@
     ],
     "description": "Returns the total number of scheduled events in the current server."
   },
+  "ZeventCover": {
+    "prefix": "ZeventCover",
+    "body": [
+      "ZeventCover{${1:eventID};${2:imageURL}}"
+    ],
+    "description": "Gets or sets the cover image URL for a scheduled event."
+  },
   "ZeventDescription": {
     "prefix": "ZeventDescription",
     "body": [
@@ -1454,6 +1461,13 @@
       "ZeventEnd{${1:eventID}}"
     ],
     "description": "Returns the end time of a scheduled event as a Unix timestamp string, or an empty string if no end time is set."
+  },
+  "ZeventInvite": {
+    "prefix": "ZeventInvite",
+    "body": [
+      "ZeventInvite{${1:eventID}}"
+    ],
+    "description": "Returns a shareable invite URL for the scheduled event."
   },
   "ZeventName": {
     "prefix": "ZeventName",
@@ -1482,6 +1496,13 @@
       "ZeventSubscribers{${1:eventID}}"
     ],
     "description": "Returns the number of users subscribed to a scheduled event."
+  },
+  "ZeventUpdateStatus": {
+    "prefix": "ZeventUpdateStatus",
+    "body": [
+      "ZeventUpdateStatus{${1:eventID};${2:status}}"
+    ],
+    "description": "Updates the status of a scheduled event."
   },
   "ZexecutionTime": {
     "prefix": "ZexecutionTime",
@@ -2904,6 +2925,20 @@
     ],
     "description": "Returns the guild's onboarding prompts as a pretty-printed JSON string."
   },
+  "ZonboardingSetEnabled": {
+    "prefix": "ZonboardingSetEnabled",
+    "body": [
+      "ZonboardingSetEnabled{${1:enabled}}"
+    ],
+    "description": "Enables or disables guild onboarding."
+  },
+  "ZonboardingSetMode": {
+    "prefix": "ZonboardingSetMode",
+    "body": [
+      "ZonboardingSetMode{${1:mode}}"
+    ],
+    "description": "Sets the onboarding mode for the guild."
+  },
   "ZonlyAdmin": {
     "prefix": "ZonlyAdmin",
     "body": [
@@ -3121,6 +3156,13 @@
     ],
     "description": "Allows voting for multiple answers in the poll being created."
   },
+  "ZpollAnswerDetails": {
+    "prefix": "ZpollAnswerDetails",
+    "body": [
+      "ZpollAnswerDetails{${1:pollID};${2:answerID}}"
+    ],
+    "description": "Returns JSON with answer text, emoji, and vote count for a specific answer in a poll."
+  },
   "ZpollAnswerVoters": {
     "prefix": "ZpollAnswerVoters",
     "body": [
@@ -3148,6 +3190,13 @@
       "ZpollEnd{${1:messageID};${2:channelID}}"
     ],
     "description": "Ends a poll early by message ID."
+  },
+  "ZpollExpiration": {
+    "prefix": "ZpollExpiration",
+    "body": [
+      "ZpollExpiration{${1:pollID};${2:endTime}}"
+    ],
+    "description": "Gets or sets the poll's end timestamp."
   },
   "ZpollGet": {
     "prefix": "ZpollGet",
@@ -3274,6 +3323,27 @@
       "ZrandomUserID"
     ],
     "description": "Returns the user ID of a randomly selected member in the current server."
+  },
+  "ZregexAll": {
+    "prefix": "ZregexAll",
+    "body": [
+      "ZregexAll{${1:text};${2:pattern}}"
+    ],
+    "description": "Returns every match of the pattern in the text, joined by newlines. Returns an empty string when the pattern does not match."
+  },
+  "ZregexCapture": {
+    "prefix": "ZregexCapture",
+    "body": [
+      "ZregexCapture{${1:text};${2:pattern};${3:index}}"
+    ],
+    "description": "Returns the capture group at the given index from the first match of the pattern. Index 0 is the whole match, 1 and above are capture groups. Returns an empty string when the pattern does not match."
+  },
+  "ZregexGroups": {
+    "prefix": "ZregexGroups",
+    "body": [
+      "ZregexGroups{${1:text};${2:pattern}}"
+    ],
+    "description": "Returns every capture group of the first match of the pattern, joined by newlines. The whole match is excluded. Returns an empty string when the pattern does not match."
   },
   "ZregexMatch": {
     "prefix": "ZregexMatch",
