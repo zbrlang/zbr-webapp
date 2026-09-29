@@ -14,7 +14,6 @@ export async function POST(
 
     const projectData = await generateBotProject(discordId, botId);
 
-
     const response = await fetch(`${process.env.ZBR_SERVER_URL}/run`, {
       method: "POST",
       headers: {
@@ -34,7 +33,7 @@ export async function POST(
 
     if (!response.ok) throw new Error(responseBody || "Failed to start bot");
 
-    await db.collection("users").doc(discordId).collection("bots").doc(botId).collection("config").doc("status").set({ processStatus: "running" }, { merge: true });
+    await db.collection("users").doc(discordId).collection("bots").doc(botId).collection("config").doc("status").set({ processStatus: "running", startedAt: Date.now() }, { merge: true });
     return createApiResponse({ success: true, status: "running" });
   } catch (error) {
     return handleApiError(error);
