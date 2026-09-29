@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getDiscordId } from "@/lib/auth";
 import { botService } from "@/lib/services/botService";
 import { createApiResponse, handleApiError } from "@/lib/api-response";
+import { db } from "@/lib/firebase";
 
 export async function GET(
   request: NextRequest,
@@ -32,6 +33,17 @@ export async function GET(
         startedAt = processStatus === "running" ? runner.startedAt ?? null : null;
       }
     } catch {
+    }
+
+    if (processStatus !== storedStatus || startedAt !== (stored?.startedAt ?? null)) {
+      await db
+        .collection("users")
+        .doc(discordId)
+        .collection("bots")
+        .doc(botId)
+        .collection("config")
+        .doc("status")
+        .set({ processStatus, startedAt }, { merge: true });
     }
 
     return createApiResponse({
