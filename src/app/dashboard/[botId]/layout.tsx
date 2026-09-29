@@ -57,7 +57,7 @@ export default function BotLayout({
     } else {
       setRemainingTime(null);
     }
-  }, [processStatus, startedAt]);
+  }, [processStatus, startedAt, botId]);
 
   const formatTime = (ms: number) => {
     const totalSeconds = Math.floor(ms / 1000);
