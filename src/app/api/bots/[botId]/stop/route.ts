@@ -23,7 +23,7 @@ export async function POST(
 
     if (!response.ok) throw new Error("Failed to stop bot");
 
-    await db.collection("users").doc(discordId).collection("bots").doc(botId).collection("config").doc("status").set({ processStatus: "stopped" }, { merge: true });
+    await db.collection("users").doc(discordId).collection("bots").doc(botId).collection("config").doc("status").set({ processStatus: "stopped", startedAt: null }, { merge: true });
     return createApiResponse({ success: true, status: "stopped" });
   } catch (error) {
     return handleApiError(error);
