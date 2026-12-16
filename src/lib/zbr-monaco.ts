@@ -41,11 +41,13 @@ export const ZBR_THEME: Monaco.editor.IStandaloneThemeData = {
   base: "vs-dark",
   inherit: true,
   rules: [
-    { token: "keyword.other.zbr", foreground: "bd93f9" },
-    { token: "entity.name.function.zbr", foreground: "f1fa8c" },
-    { token: "meta.brace.curly.zbr", foreground: "ff79c6" },
+    { token: "", foreground: "d0d0d0" },
+    { token: "comment.line.double-slash.zbr", foreground: "6b6b6b", fontStyle: "italic" },
+    { token: "keyword.other.zbr", foreground: "8c8c8c" },
+    { token: "entity.name.function.zbr", foreground: "ffffff", fontStyle: "bold" },
+    { token: "meta.brace.curly.zbr", foreground: "8c8c8c" },
   ],
   colors: {
-    "editor.background": "#282c34",
+    "editor.background": "#000000",
   },
 };

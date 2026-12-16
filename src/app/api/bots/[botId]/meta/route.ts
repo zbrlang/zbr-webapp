@@ -53,6 +53,6 @@ export async function GET(
   
   return NextResponse.json(
     { avatar, banner, name: botName },
-    { headers: { "Cache-Control": "public, s-maxage=3600, stale-while-revalidate=600" } }
+    { headers: { "Cache-Control": "private, max-age=300" } }
   );
 }

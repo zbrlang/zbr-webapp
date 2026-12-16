@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
+import { HttpError } from "./errors";
 
 export function createApiResponse<T>(
   data: T | null,
@@ -30,6 +31,15 @@ export function handleApiError(error: unknown) {
       status: 400,
       error: "Invalid request data: " + error.message,
     });
+  }
+  if (error instanceof HttpError) {
+    return createApiResponse(null, { status: error.status, error: error.message });
+  }
+  if (error instanceof SyntaxError) {
+    return createApiResponse(null, { status: 400, error: "Invalid request" });
+  }
+  if (error instanceof Error && error.message === "Unauthorized") {
+    return createApiResponse(null, { status: 401, error: "Unauthorized" });
   }
   const message =
     error instanceof Error ? error.message : "Internal Server Error";

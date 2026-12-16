@@ -1,59 +1,22 @@
-"use client";
-
-import Link from "next/link";
+const COLUMNS = [
+  ["Product", [["Documentation", "https://zbrlang.tech/docs"], ["API", "https://zbrlang.tech/api"], ["Support Bot", "https://zbrlang.tech/support-bot"], ["GitHub", "https://github.com/zbrlang"]]],
+  ["Ecosystem", [["Website", "https://zbrlang.tech"], ["Extensions", "https://zbrlang.tech/extensions"], ["Releases", "https://github.com/zbrlang/zbr/releases"], ["CLI", "https://www.npmjs.com/package/@zbrlang/zbr"]]],
+  ["Legal", [["Privacy Policy", "https://zbrlang.tech/privacy"], ["Terms of Service", "https://zbrlang.tech/terms"], ["Support", "https://zbrlang.tech/contact"]]],
+] as const;
 
 export default function Footer() {
   return (
-    <footer className="w-full py-8 px-8 border-t border-border/40 bg-background/50 backdrop-blur-md mt-auto">
-      <div className="max-w-6xl mx-auto flex flex-col md:flex-row justify-between items-center gap-6">
-        <div className="flex items-center space-x-3">
-          <span className="text-sm font-black tracking-tighter uppercase italic">
-            ZBR
-          </span>
-          <span className="text-[10px] text-muted-foreground font-medium hidden sm:inline">
-            • The scripting language for discord bots.
-          </span>
-        </div>
-
-        <div className="flex items-center space-x-6 text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-          <Link
-            href="https://zbrlang.tech/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-primary transition-colors"
-          >
-            Website
-          </Link>
-          <Link
-            href="https://zbrlang.tech/docs/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-primary transition-colors"
-          >
-            Docs
-          </Link>
-          <Link
-            href="https://zbrlang.tech/docs/guides/webapp-getting-started"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-primary transition-colors"
-          >
-            Help
-          </Link>
-          <Link
-            href="https://github.com/zbrlang"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="hover:text-primary transition-colors"
-          >
-            Github
-          </Link>
-          <span className="h-3 w-px bg-border/50"></span>
-          <span className="text-foreground/40 font-medium normal-case tracking-normal italic">
-            © 2026 zbrlang
-          </span>
-        </div>
+    <footer className="site-foot">
+      <div className="cols">
+        <div><p>ZBR is a scripting language for Discord bots powered by a high-performance Rust runtime engine.</p></div>
+        {COLUMNS.map(([title, links]) => (
+          <nav key={title} aria-label={title}>
+            <b>{title}</b>
+            {links.map(([label, href]) => <a key={label} href={href} target="_blank" rel="noopener noreferrer">{label}</a>)}
+          </nav>
+        ))}
       </div>
+      <p className="dim">© 2026 ZBRLang. All rights reserved.</p>
     </footer>
   );
 }

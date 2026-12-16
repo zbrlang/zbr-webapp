@@ -2,7 +2,11 @@ import { db } from "@/lib/firebase";
 import Database from "better-sqlite3";
 import fs from "fs";
 import path from "path";
-import { encrypt, decrypt } from "@/lib/crypto";
+import os from "os";
+import { randomUUID } from "crypto";
+import { decrypt } from "@/lib/crypto";
+import { parseOptions } from "@/lib/commands";
+import { line, uniqueFileName } from "@/lib/project";
 
 export async function generateBotProject(discordId: string, botId: string) {
   const botRef = db
@@ -14,47 +18,50 @@ export async function generateBotProject(discordId: string, botId: string) {
   // 1. Generate commands
   const commands = [];
   const commandsSnapshot = await botRef.collection("commands").get();
+  const taken = new Set<string>();
   for (const doc of commandsSnapshot.docs) {
     const cmd = doc.data();
 
-    let fileContent = `#trigger ${cmd.trigger}\n`;
-    fileContent += `#name ${cmd.name}\n`;
-    fileContent += `#type ${cmd.type}\n`;
-    if (cmd.scope) fileContent += `#scope ${cmd.scope}\n`;
-    if (cmd.description) fileContent += `#description ${cmd.description}\n`;
+    let fileContent = `#trigger ${line(cmd.trigger)}\n`;
+    fileContent += `#name ${line(cmd.name)}\n`;
+    fileContent += `#type ${line(cmd.type) || "prefix"}\n`;
+    if (cmd.scope) fileContent += `#scope ${line(cmd.scope)}\n`;
+    if (cmd.description) fileContent += `#description ${line(cmd.description)}\n`;
 
-    if (cmd.options) {
-      const options = JSON.parse(cmd.options);
-      options.forEach((opt: any) => {
-        fileContent += `#option ${opt.name}|${opt.description}|${opt.type}|${opt.required ? "required" : "optional"}\n`;
-      });
+    const part = (v: unknown) => line(v).replace(/\|/g, "/");
+    for (const opt of parseOptions(cmd.options)) {
+      fileContent += `#option ${part(opt.name)}|${part(opt.description)}|${part(opt.type)}|${opt.required ? "required" : "optional"}\n`;
     }
 
-    fileContent += `\n${cmd.body}`;
+    fileContent += `\n${cmd.body || ""}`;
 
-    let filename = cmd.filename || cmd.name.toLowerCase().replace(/\s+/g, "-");
-    if (!filename.endsWith(".zbr")) filename += ".zbr";
-
-    commands.push({ filename, content: fileContent });
+    commands.push({ filename: uniqueFileName(cmd.filename || cmd.name, taken), content: fileContent });
   }
 
-  // 2. Generate config
   const statusDoc = await botRef.collection("config").doc("status").get();
-  const status = statusDoc.exists ? statusDoc.data() : {};
-  const zbrJson = JSON.stringify(status, null, 2);
+  const status = statusDoc.data() || {};
+  const zbrJson = JSON.stringify(
+    {
+      status: status.status,
+      activity: status.activity?.name ? status.activity : undefined,
+      logging: status.logging,
+    },
+    null,
+    2,
+  );
 
   // 3. Generate .env
   const settingsDoc = await botRef.collection("config").doc("settings").get();
   const settings = settingsDoc.exists ? settingsDoc.data() : {};
   const token = settings?.botToken ? decrypt(settings.botToken) : "";
-  const envFile = `DISCORD_TOKEN=${token}
+  const envFile = `DISCORD_TOKEN=${line(token)}
 DATABASE_URL=sqlite:./zbr.db
-BOT_ID=${settings?.botId || ""}
-GUILD_ID=${settings?.guildId || ""}
+BOT_ID=${line(settings?.botId)}
+GUILD_ID=${line(settings?.guildId)}
 `;
 
   // 4. Generate zbr.db
-  const dbPath = path.join("/tmp", `zbr_${botId}_${Date.now()}.db`);
+  const dbPath = path.join(os.tmpdir(), `zbr_${randomUUID()}.db`);
   const sqliteDb = new Database(dbPath);
 
   const tables = [
@@ -76,27 +83,27 @@ GUILD_ID=${settings?.guildId || ""}
     if (scope === "global") {
       sqliteDb
         .prepare(
-          `INSERT INTO global_vars (bot_id, name, value) VALUES (?, ?, ?)`,
+          `INSERT OR REPLACE INTO global_vars (bot_id, name, value) VALUES (?, ?, ?)`,
         )
-        .run(botId, v.name, v.value);
+        .run(botId, v.name, String(v.value ?? ""));
     } else if (scope === "server") {
       sqliteDb
         .prepare(
-          `INSERT INTO server_vars (bot_id, guild_id, name, value) VALUES (?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO server_vars (bot_id, guild_id, name, value) VALUES (?, ?, ?, ?)`,
         )
-        .run(botId, v.guild_id || "", v.name, v.value);
+        .run(botId, v.guild_id || "", v.name, String(v.value ?? ""));
     } else if (scope === "user") {
       sqliteDb
         .prepare(
-          `INSERT INTO user_vars (bot_id, guild_id, user_id, name, value) VALUES (?, ?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO user_vars (bot_id, guild_id, user_id, name, value) VALUES (?, ?, ?, ?, ?)`,
         )
-        .run(botId, v.guild_id || "", v.user_id || "", v.name, v.value);
+        .run(botId, v.guild_id || "", v.user_id || "", v.name, String(v.value ?? ""));
     } else if (scope === "channel") {
       sqliteDb
         .prepare(
-          `INSERT INTO channel_vars (bot_id, channel_id, name, value) VALUES (?, ?, ?, ?)`,
+          `INSERT OR REPLACE INTO channel_vars (bot_id, channel_id, name, value) VALUES (?, ?, ?, ?)`,
         )
-        .run(botId, v.channel_id || "", v.name, v.value);
+        .run(botId, v.channel_id || "", v.name, String(v.value ?? ""));
     }
   }
 

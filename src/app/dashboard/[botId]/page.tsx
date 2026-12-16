@@ -1,13 +1,5 @@
-"use client";
+import { redirect } from "next/navigation";
 
-import { use } from "react";
-import CommandsIndex from "./commands/page";
-
-export default function BotPage({
-  params: paramsPromise,
-}: {
-  params: Promise<{ botId: string }>;
-}) {
-  const params = use(paramsPromise);
-  return <CommandsIndex params={params} />;
+export default async function BotPage({ params }: { params: Promise<{ botId: string }> }) {
+  redirect(`/dashboard/${(await params).botId}/overview`);
 }

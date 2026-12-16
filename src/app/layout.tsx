@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
+import { Instrument_Serif, Inter, Space_Grotesk, Unbounded } from "next/font/google";
 import { Toaster } from "sonner";
 import { SessionProvider } from "next-auth/react";
 import { RateLimitProvider } from "./components/RateLimitProvider";
 import "./globals.css";
 
+const body = Inter({ subsets: ["latin"], variable: "--f-body" });
+const display = Unbounded({ subsets: ["latin"], variable: "--f-display" });
+const soft = Space_Grotesk({ subsets: ["latin"], variable: "--f-soft" });
+const serif = Instrument_Serif({ subsets: ["latin"], weight: "400", style: "italic", variable: "--f-serif" });
+
 export const viewport: Viewport = {
-  themeColor: "#ffffff",
+  themeColor: "#000000",
 };
 
 export const metadata: Metadata = {
@@ -35,7 +41,7 @@ export default function RootLayout({
   return (
     <html
       lang="en"
-      className="h-full antialiased"
+      className={`h-full antialiased ${body.variable} ${display.variable} ${serif.variable} ${soft.variable}`}
       id="root-html"
       suppressHydrationWarning
     >
@@ -58,10 +64,10 @@ export default function RootLayout({
           }}
         />
       </head>
-      <body className="min-h-full flex flex-col bg-background text-foreground transition-colors duration-300">
+      <body suppressHydrationWarning>
         <SessionProvider>
           <RateLimitProvider>{children}</RateLimitProvider>
-          <Toaster position="bottom-right" richColors theme="dark" />
+          <Toaster position="bottom-right" />
         </SessionProvider>
       </body>
     </html>
