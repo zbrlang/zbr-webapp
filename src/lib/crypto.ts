@@ -4,6 +4,10 @@ const ALGORITHM = "aes-256-cbc";
 const ENCRYPTION_KEY =
   process.env.ENCRYPTION_KEY || "default_key_at_least_32_characters_long"; // Should be 32 bytes
 
+if (!process.env.ENCRYPTION_KEY && process.env.NODE_ENV === "production") {
+  console.error("ENCRYPTION_KEY is not set: bot tokens are being encrypted with a public default key.");
+}
+
 export function encrypt(text: string): string {
   const iv = crypto.randomBytes(16);
   const cipher = crypto.createCipheriv(
