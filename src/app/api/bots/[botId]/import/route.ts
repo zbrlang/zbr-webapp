@@ -1,99 +1,137 @@
-import { NextRequest, NextResponse } from "next/server";
-import * as admin from 'firebase-admin';
+import { NextRequest } from "next/server";
+import * as admin from "firebase-admin";
 import { db } from "@/lib/firebase";
 import { getDiscordId } from "@/lib/auth";
+import { createApiResponse, handleApiError } from "@/lib/api-response";
+import { encrypt } from "@/lib/crypto";
+import { HttpError } from "@/lib/errors";
+import { parseZbr, commandBody } from "@/lib/commands";
+import { cleanCommand, cleanVariable } from "@/lib/project";
 import AdmZip from "adm-zip";
 import Database from "better-sqlite3";
+import { randomUUID } from "crypto";
 import fs from "fs";
+import os from "os";
 import path from "path";
+
+const MAX_ZIP = 5 * 1024 * 1024;
+const MAX_UNPACKED = 20 * 1024 * 1024;
+const SCOPES = { global_vars: "global", server_vars: "server", user_vars: "user", channel_vars: "channel" };
+
+type Variable = { scope: string; name: string; value: string; guild_id: string | null; user_id: string | null; channel_id: string | null };
+const variableKey = (v: any) => [v.scope || "global", v.name, v.guild_id || "", v.user_id || "", v.channel_id || ""].join("\u0000");
+
+function readVariables(data: Buffer) {
+  const dbPath = path.join(os.tmpdir(), `import_${randomUUID()}.db`);
+  fs.writeFileSync(dbPath, data);
+  try {
+    const sqlite = new Database(dbPath, { readonly: true });
+    try {
+      const found: Variable[] = [];
+      const tables = new Set(sqlite.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").all().map((t: any) => t.name));
+      for (const [table, scope] of Object.entries(SCOPES)) {
+        if (!tables.has(table)) continue;
+        for (const row of sqlite.prepare(`SELECT * FROM ${table}`).all() as any[]) {
+          found.push({ scope, ...cleanVariable(row), guild_id: row.guild_id || null, user_id: row.user_id || null, channel_id: row.channel_id || null });
+        }
+      }
+      return found;
+    } finally {
+      sqlite.close();
+    }
+  } finally {
+    fs.rmSync(dbPath, { force: true });
+  }
+}
+
+function readProject(buffer: Buffer) {
+  let entries;
+  try {
+    entries = new AdmZip(buffer).getEntries();
+  } catch {
+    throw new HttpError(400, "That is not a ZIP file");
+  }
+  if (entries.length > 500 || entries.reduce((sum, e) => sum + e.header.size, 0) > MAX_UNPACKED) {
+    throw new HttpError(400, "That project is too large");
+  }
+
+  const commands: ReturnType<typeof cleanCommand>[] = [];
+  const variables: Variable[] = [];
+  const settings: Record<string, string> = {};
+  let status: Record<string, unknown> | null = null;
+
+  for (const entry of entries) {
+    const name = entry.entryName;
+    if (name.startsWith("commands/") && name.endsWith(".zbr")) {
+      const preset = parseZbr(entry.getData().toString("utf8"), path.basename(name));
+      commands.push(cleanCommand(JSON.parse(commandBody(preset))));
+    } else if (name === ".env") {
+      for (const row of entry.getData().toString("utf8").split("\n")) {
+        const [key, ...rest] = row.split("=");
+        const value = rest.join("=").trim();
+        if (!value) continue;
+        if (key === "DISCORD_TOKEN") settings.botToken = encrypt(value);
+        if (key === "GUILD_ID") settings.guildId = value;
+        if (key === "BOT_ID") settings.botId = value;
+      }
+    } else if (name === "zbr.json") {
+      let config;
+      try {
+        config = JSON.parse(entry.getData().toString("utf8"));
+      } catch {
+        throw new HttpError(400, "zbr.json is not valid JSON");
+      }
+      status = Object.fromEntries(Object.entries(config || {}).filter(([k, v]) => ["status", "activity", "logging"].includes(k) && v != null));
+    } else if (name === "zbr.db") {
+      variables.push(...readVariables(entry.getData()));
+    }
+  }
+  return { commands, variables, settings, status };
+}
 
 export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ botId: string }> }
 ) {
-  const { botId } = await params;
-  const discordId = await getDiscordId();
-  const formData = await request.formData();
-  const file = formData.get("file") as File;
-  if (!file) return NextResponse.json({ error: "No file uploaded" }, { status: 400 });
+  try {
+    const { botId } = await params;
+    const discordId = await getDiscordId();
+    const file = (await request.formData()).get("file") as File | null;
+    if (!file) throw new HttpError(400, "No file uploaded");
+    if (file.size > MAX_ZIP) throw new HttpError(400, "That ZIP is larger than 5 MB");
 
-  const buffer = Buffer.from(await file.arrayBuffer());
-  const zip = new AdmZip(buffer);
-  const zipEntries = zip.getEntries();
+    const project = readProject(Buffer.from(await file.arrayBuffer()));
 
-  const botRef = db.collection("users").doc(discordId).collection("bots").doc(botId);
-  let importedCommandsCount = 0;
-  let importedVarsCount = 0;
+    const botRef = db.collection("users").doc(discordId).collection("bots").doc(botId);
+    if (!(await botRef.get()).exists) throw new HttpError(404, "Bot not found");
 
-  for (const entry of zipEntries) {
-    if (entry.entryName.startsWith("commands/") && entry.entryName.endsWith(".zbr")) {
-      // ... (commands parsing)
-      const content = entry.getData().toString("utf8");
-      const lines = content.split("\n");
-      const command: any = {};
-      let bodyIndex = 0;
-      for (let i = 0; i < lines.length; i++) {
-        if (lines[i].startsWith("#")) {
-          const [key, ...value] = lines[i].substring(1).split(" ");
-          command[key] = value.join(" ");
-        } else if (lines[i].trim() === "") {
-          bodyIndex = i + 1;
-          break;
-        }
+    for (const command of project.commands) await botRef.collection("commands").add(command);
+
+    const existing = new Map((await botRef.collection("variables").get()).docs.map((d) => [variableKey(d.data()), d.ref]));
+    let added = 0;
+    for (const variable of project.variables) {
+      const ref = existing.get(variableKey(variable));
+      if (ref) await ref.set(variable, { merge: true });
+      else {
+        existing.set(variableKey(variable), await botRef.collection("variables").add(variable));
+        added++;
       }
-      command.body = lines.slice(bodyIndex).join("\n");
-      await botRef.collection("commands").add(command);
-      importedCommandsCount++;
-    } else if (entry.entryName === ".env") {
-      // ... (.env parsing)
-      const envContent = entry.getData().toString("utf8");
-      const settings: any = {};
-      envContent.split("\n").forEach(line => {
-        const [key, value] = line.split("=");
-        if (!key || !value) return;
-        if (key === "DISCORD_TOKEN") settings.botToken = Buffer.from(value.trim()).toString('base64');
-        if (key === "GUILD_ID") settings.guildId = value.trim();
-        if (key === "BOT_ID") settings.botId = value.trim();
-      });
-      if (Object.keys(settings).length > 0) {
-          await botRef.collection("config").doc("settings").set(settings, { merge: true });
-      }
-    } else if (entry.entryName === "zbr.json") {
-      // ... (zbr.json parsing)
-      const config = JSON.parse(entry.getData().toString("utf8"));
-      await botRef.collection("config").doc("status").set(config, { merge: true });
-    } else if (entry.entryName === "zbr.db") {
-      const dbPath = path.join("/tmp", `import_${botId}_${Date.now()}.db`);
-      fs.writeFileSync(dbPath, entry.getData());
-      const sqliteDb = new Database(dbPath, { readonly: true });
-      
-      const tables = ["global_vars", "server_vars", "user_vars", "channel_vars"];
-      for (const table of tables) {
-        const scope = table.split("_")[0];
-        const rows = sqliteDb.prepare(`SELECT * FROM ${table}`).all() as any[];
-        
-        for (const row of rows) {
-          await botRef.collection("variables").add({
-            scope,
-            name: row.name,
-            value: row.value,
-            guild_id: row.guild_id || null,
-            user_id: row.user_id || null,
-            channel_id: row.channel_id || null
-          });
-          importedVarsCount++;
-        }
-      }
-      sqliteDb.close();
-      fs.unlinkSync(dbPath);
     }
+
+    if (Object.keys(project.settings).length) {
+      await botRef.collection("config").doc("settings").set(project.settings, { merge: true });
+    }
+    if (project.status && Object.keys(project.status).length) {
+      await botRef.collection("config").doc("status").set(project.status, { merge: true });
+    }
+
+    await botRef.update({
+      commandCount: admin.firestore.FieldValue.increment(project.commands.length),
+      variableCount: admin.firestore.FieldValue.increment(added),
+    });
+
+    return createApiResponse({ success: true, importedCommandsCount: project.commands.length, importedVarsCount: project.variables.length });
+  } catch (error) {
+    return handleApiError(error);
   }
-
-  await botRef.update({
-    commandCount: admin.firestore.FieldValue.increment(importedCommandsCount),
-    variableCount: admin.firestore.FieldValue.increment(importedVarsCount)
-  });
-
-  console.log(`Imported ${importedCommandsCount} commands and ${importedVarsCount} variables for bot ${botId}`);
-  return NextResponse.json({ success: true, importedCommandsCount, importedVarsCount });
 }
