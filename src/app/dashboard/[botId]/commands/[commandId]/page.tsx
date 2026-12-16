@@ -1,426 +1,234 @@
 "use client";
 
 import Link from "next/link";
-import { useState, useEffect, use } from "react";
-import { toast } from "sonner";
-import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
-import { useSWRConfig } from "swr";
-import hljs from "highlight.js/lib/core";
-import "highlight.js/styles/atom-one-dark.css";
-import zbrLanguage from "@/lib/zbr-highlight";
-
-const MonacoEditor = dynamic(() => import("@monaco-editor/react"), {
-  ssr: false,
-});
-import {
-  ZBR_LANGUAGE_CONFIG,
-  ZBR_TOKENS_PROVIDER,
-  ZBR_THEME,
-} from "@/lib/zbr-monaco";
+import { useParams, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import useSWR, { useSWRConfig } from "swr";
+import { toast } from "sonner";
+import { fetcher } from "@/lib/swr";
+import { ZBR_LANGUAGE_CONFIG, ZBR_TOKENS_PROVIDER, ZBR_THEME } from "@/lib/zbr-monaco";
 import { getZBRCompletions } from "@/lib/zbr-completions";
+import { fileName, parseOptions, presetKey, type Option } from "@/lib/commands";
+import FunctionPanel from "../../../../components/FunctionPanel";
+import ConfirmationModal from "../../../../components/ConfirmationModal";
 
-hljs.registerLanguage("zbr", zbrLanguage);
+const MonacoEditor = dynamic(() => import("@monaco-editor/react"), { ssr: false });
 
-export default function CommandEditor({
-  params: paramsPromise,
-}: {
-  params: Promise<{ botId: string; commandId: string }>;
-}) {
-  const { botId, commandId } = use(paramsPromise);
+type Form = { name: string; trigger: string; body: string; type: string; scope: string; description: string; options: Option[] };
+
+const EMPTY: Form = { name: "", trigger: "", body: "", type: "prefix", scope: "guild", description: "", options: [] };
+const TYPES = [["prefix", "Prefix"], ["slash", "Slash"], ["sub-slash", "Sub-slash"], ["interaction", "Interaction"], ["event", "Event"]];
+const OPTION_TYPES = ["string", "integer", "boolean", "user", "channel", "role", "number"];
+
+function beforeMount(monaco: typeof import("monaco-editor")) {
+  if (monaco.languages.getLanguages().some((l) => l.id === "zbr")) return;
+  monaco.languages.register({ id: "zbr" });
+  monaco.languages.setLanguageConfiguration("zbr", ZBR_LANGUAGE_CONFIG);
+  monaco.languages.setMonarchTokensProvider("zbr", ZBR_TOKENS_PROVIDER);
+  monaco.editor.defineTheme("zbr-dark", ZBR_THEME);
+  monaco.languages.registerCompletionItemProvider("zbr", {
+    triggerCharacters: ["Z"],
+    provideCompletionItems: (model, position) => {
+      const word = model.getWordUntilPosition(position);
+      if (!word.word.startsWith("Z")) return { suggestions: [] };
+      return getZBRCompletions(monaco, { startLineNumber: position.lineNumber, endLineNumber: position.lineNumber, startColumn: word.startColumn, endColumn: word.endColumn });
+    },
+  });
+}
+
+export default function CommandPage() {
+  const { botId, commandId } = useParams<{ botId: string; commandId: string }>();
+  const isNew = commandId === "new";
+  const mounted = useSyncExternalStore(() => () => {}, () => true, () => false);
+  const { data, error } = useSWR(isNew ? null : `/api/bots/${botId}/commands?id=${commandId}`, fetcher, { revalidateOnFocus: false, revalidateOnMount: true });
+
+  if (!mounted) return <p className="m-auto dim">Loading...</p>;
+  if (error) return <p className="m-auto dim">Could not load this command.</p>;
+  if (!isNew && data === undefined) return <p className="m-auto dim">Loading...</p>;
+  if (!isNew && data === null) return <p className="m-auto dim">This command does not exist.</p>;
+
+  const options = parseOptions(data?.options);
+  const saved: Form = isNew ? EMPTY : {
+    name: data.name || "", trigger: data.trigger || "", body: data.body || "", type: data.type || "prefix",
+    scope: data.scope || "guild", description: data.description || "", options,
+  };
+  return <Editor key={commandId} botId={botId} commandId={commandId} saved={saved} />;
+}
+
+function Editor({ botId, commandId, saved }: { botId: string; commandId: string; saved: Form }) {
   const router = useRouter();
   const { mutate } = useSWRConfig();
   const isNew = commandId === "new";
-  const [name, setName] = useState("");
-  const [trigger, setTrigger] = useState("");
-  const [code, setCode] = useState("");
-  const [type, setType] = useState("prefix");
+  const draftKey = `zbr-draft-${botId}-${commandId}`;
+  const [start] = useState(() => {
+    try {
+      const preset = isNew && sessionStorage.getItem(presetKey(botId));
+      if (preset) return { form: { ...saved, ...JSON.parse(preset) } as Form, restored: false };
+      const draft = localStorage.getItem(draftKey);
+      if (draft) return { form: { ...saved, ...JSON.parse(draft) } as Form, restored: true };
+      const old = !isNew && localStorage.getItem(`zbr-draft-${commandId}`);
+      if (old && old !== saved.body) return { form: { ...saved, body: old }, restored: true };
+    } catch {}
+    return { form: saved, restored: false };
+  });
+  const [form, setForm] = useState<Form>(start.form);
+  const [base, setBase] = useState<Form>(saved);
+  const [restored, setRestored] = useState(start.restored);
   const [saving, setSaving] = useState(false);
-  const derivedFilename =
-    (name || "script").toLowerCase().replace(/\s+/g, "-") + ".zbr";
+  const [deleting, setDeleting] = useState(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  const editor = useRef<Parameters<import("@monaco-editor/react").OnMount>[0] | null>(null);
+  const [panel, setPanel] = useState(() => window.innerWidth >= 1200);
 
-  const [scope, setScope] = useState("guild");
-  const [description, setDescription] = useState("");
-  const [options, setOptions] = useState<
-    { name: string; description: string; type: string; required: boolean }[]
-  >([]);
+  const dirty = JSON.stringify(form) !== JSON.stringify(base);
+  const slash = form.type === "slash" || form.type === "sub-slash";
+  const filename = fileName(form.name);
 
-  useEffect(() => {
-    if (type === "interaction" && !trigger.startsWith("onInteraction{")) {
-      setTrigger("onInteraction{ }");
-    }
-  }, [type]);
+  const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
+  const setOption = (i: number, patch: Partial<Option>) => set({ options: form.options.map((o, n) => (n === i ? { ...o, ...patch } : o)) });
+  const clearDraft = () => { localStorage.removeItem(draftKey); localStorage.removeItem(`zbr-draft-${commandId}`); };
 
-  useEffect(() => {
-    const draft = localStorage.getItem(`zbr-draft-${commandId}`);
-    if (draft) {
-      setCode(draft);
-    } else if (!isNew) {
-      fetch(`/api/bots/${botId}/commands?id=${commandId}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data) {
-            setName(data.name || "");
-            setTrigger(data.trigger || "");
-            setCode(data.body || "");
-            setType(data.type || "prefix");
-            setScope(data.scope || "guild");
-            setDescription(data.description || "");
-            if (data.options) setOptions(JSON.parse(data.options));
-          }
-        });
-    }
-  }, [botId, commandId, isNew]);
+  useEffect(() => { if (isNew) sessionStorage.removeItem(presetKey(botId)); }, [isNew, botId]);
 
-  const handleCodeChange = (val: string | undefined) => {
-    const newCode = val || "";
-    setCode(newCode);
-    localStorage.setItem(`zbr-draft-${commandId}`, newCode);
+  const insert = (snippet: string) => {
+    const current = editor.current;
+    if (!current) return;
+    current.focus();
+    (current.getContribution("snippetController2") as unknown as { insert(text: string): void }).insert(snippet);
+    if (window.innerWidth < 761) setPanel(false);
   };
 
-  function handleBeforeMount(monaco: typeof import("monaco-editor")) {
-    if (monaco.languages.getLanguages().some((l) => l.id === "zbr")) return;
-    monaco.languages.register({ id: "zbr" });
-    monaco.languages.setLanguageConfiguration("zbr", ZBR_LANGUAGE_CONFIG);
-    monaco.languages.setMonarchTokensProvider("zbr", ZBR_TOKENS_PROVIDER);
-    monaco.editor.defineTheme("zbr-dark", ZBR_THEME);
-    monaco.languages.registerCompletionItemProvider("zbr", {
-      triggerCharacters: ["Z"],
-      provideCompletionItems: (model, position) => {
-        const word = model.getWordUntilPosition(position);
-        if (!word.word.startsWith("Z")) return { suggestions: [] };
-        const range = {
-          startLineNumber: position.lineNumber,
-          endLineNumber: position.lineNumber,
-          startColumn: word.startColumn,
-          endColumn: word.endColumn,
-        };
-        return getZBRCompletions(monaco, range);
-      },
-    });
-  }
+  const download = () => {
+    const head = [`#trigger ${form.trigger}`, `#name ${form.name}`, `#type ${form.type}`, ...(slash ? [`#scope ${form.scope}`, `#description ${form.description}`, ...form.options.map((o) => `#option ${o.name}|${o.description}|${o.type}|${o.required ? "required" : "optional"}`)] : [])];
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([head.join("\n") + "\n\n" + form.body], { type: "text/plain" }));
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(link.href);
+  };
 
-  const commandTypes = [
-    { value: "prefix", label: "Prefix" },
-    { value: "slash", label: "Slash" },
-    { value: "sub-slash", label: "Sub-Slash" },
-    { value: "interaction", label: "Interaction" },
-    { value: "event", label: "Event" },
-  ];
+  useEffect(() => {
+    if (dirty) localStorage.setItem(draftKey, JSON.stringify(form));
+    else localStorage.removeItem(draftKey);
+  }, [form, dirty, draftKey]);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    // 1. Basic required fields
-    if (!name || !trigger) {
-      toast.error("Name and Trigger are required");
-      return;
-    }
-
-    // 2. Type-specific validation
-    if (type === "slash" || type === "sub-slash") {
-      if (options.some((opt) => !opt.name || !opt.description)) {
-        toast.error("All options must have a name and description");
-        return;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() === "s" && (e.metaKey || e.ctrlKey)) {
+        e.preventDefault();
+        formRef.current?.requestSubmit();
       }
-    } else if (type === "interaction") {
-      const isValid =
-        trigger === "onInteraction" ||
-        (trigger.startsWith("onInteraction{") && trigger.endsWith("}"));
-      if (!isValid) {
-        toast.error(
-          "Interaction trigger must be 'onInteraction' or in the format: onInteraction{...}",
-        );
-        return;
-      }
-    } else if (type === "event") {
-      if (!trigger.startsWith("on")) {
-        toast.error("Event trigger must start with 'on'");
-        return;
-      }
-    }
-
-    setSaving(true);
-
-    const method = isNew ? "POST" : "PATCH";
-    const url = isNew
-      ? `/api/bots/${botId}/commands`
-      : `/api/bots/${botId}/commands/${commandId}`;
-
-    const payload: any = {
-      name,
-      trigger,
-      body: code,
-      type,
-      filename: derivedFilename,
     };
-    if (type === "slash" || type === "sub-slash") {
-      payload.scope = scope;
-      payload.description = description;
-      payload.options = JSON.stringify(options);
+    window.addEventListener("keydown", key, true);
+    return () => window.removeEventListener("keydown", key, true);
+  }, []);
+
+  const problem = () => {
+    if (!form.name || !form.trigger) return "Name and trigger are required";
+    if (slash && form.options.some((o) => !o.name || !o.description)) return "All options need a name and description";
+    if (form.type === "interaction" && form.trigger !== "onInteraction" && !(form.trigger.startsWith("onInteraction{") && form.trigger.endsWith("}"))) return "Interaction trigger must be onInteraction or onInteraction{...}";
+    if (form.type === "event" && !form.trigger.startsWith("on")) return "Event trigger must start with 'on'";
+  };
+
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (saving) return;
+    const wrong = problem();
+    if (wrong) return void toast.error(wrong);
+    setSaving(true);
+    try {
+      const res = await fetch(isNew ? `/api/bots/${botId}/commands` : `/api/bots/${botId}/commands/${commandId}`, {
+        method: isNew ? "POST" : "PATCH",
+        body: JSON.stringify({ name: form.name, trigger: form.trigger, body: form.body, type: form.type, filename, scope: slash ? form.scope : null, description: slash ? form.description : "", options: slash ? JSON.stringify(form.options) : null }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) throw new Error(data?.error);
+      clearDraft();
+      setBase(form);
+      setRestored(false);
+      mutate(`/api/bots/${botId}/commands`);
+      mutate(`/api/bots/${botId}/commands?id=${commandId}`);
+      toast.success(isNew ? "Command created" : "Saved");
+      if (isNew) router.replace(`/dashboard/${botId}/commands/${data.id}`);
+    } catch (e) {
+      toast.error(`${(e instanceof Error && e.message) || "Not saved"}. Your draft is kept.`);
+    } finally {
+      setSaving(false);
     }
+  };
 
-    await fetch(url, {
-      method: method,
-      body: JSON.stringify(payload),
-    });
-
-    localStorage.removeItem(`zbr-draft-${commandId}`);
-    toast.success(isNew ? "Command created successfully!" : "Changes saved!");
-    setSaving(false);
-
-    mutate(`/api/bots/${botId}/commands`);
-
-    router.push(`/dashboard/${botId}/commands`);
+  const remove = async () => {
+    const res = await fetch(`/api/bots/${botId}/commands/${commandId}`, { method: "DELETE" });
+    if (!res.ok) return void toast.error("Failed to delete command");
+    clearDraft();
+    toast.success(`Command "${base.name}" deleted`);
+    await mutate(`/api/bots/${botId}/commands`);
+    router.replace(`/dashboard/${botId}/commands`);
   };
 
   return (
-    <div className="space-y-8">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold italic uppercase">
-            {isNew ? "Create Command" : "Edit Command"}
-          </h1>
-          <p className="text-sm text-muted-foreground font-medium mt-1">
-            Configure your command details.
-          </p>
-        </div>
-        <Link
-          href={`/dashboard/${botId}/commands`}
-          className="px-4 py-2 bg-surface border border-border-50 rounded-xl text-[10px] font-black uppercase tracking-widest text-muted-foreground hover:text-primary transition-all flex items-center space-x-2"
-        >
-          <span>Back</span>
-        </Link>
+    <form ref={formRef} className="editor" onSubmit={save} noValidate>
+      <div className="meta">
+        <Link href={`/dashboard/${botId}/commands`} className="btn back-small" aria-label="Back to commands">←</Link>
+        <input className="field" placeholder="Command name" aria-label="Command name" value={form.name} onChange={(e) => set({ name: e.target.value })} autoFocus={isNew} />
+        <input className="field mono" placeholder="Trigger" aria-label="Trigger" value={form.trigger} onChange={(e) => set({ trigger: e.target.value })} />
+        <select className="field" aria-label="Type" value={form.type} onChange={(e) => {
+          const type = e.target.value;
+          set({ type, ...(type === "interaction" && !form.trigger.startsWith("onInteraction") ? { trigger: "onInteraction{ }" } : {}) });
+        }}>
+          {TYPES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        </select>
+        <button className="btn primary" disabled={saving || (!dirty && !isNew)} title="Ctrl+S">{saving ? "Saving..." : isNew ? "Create" : "Save"}</button>
+        <button type="button" className="btn" aria-pressed={panel} onClick={() => setPanel(!panel)}>Functions</button>
+        <button type="button" className="btn" onClick={download}>Download</button>
+        {!isNew && <button type="button" className="btn" onClick={() => setDeleting(true)}>Delete</button>}
       </div>
 
-      <form onSubmit={handleSubmit} className="space-y-8 max-w-4xl">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <input
-            type="text"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder="Command Name"
-            className="w-full px-4 py-3 bg-surface/50 border border-border-50 rounded-xl font-bold text-sm"
-            required
-          />
-          <input
-            type="text"
-            value={trigger}
-            onChange={(e) => setTrigger(e.target.value)}
-            placeholder="Trigger"
-            className="w-full px-4 py-3 bg-surface/50 border border-border-50 rounded-xl font-bold text-sm"
-            required
-          />
+      {restored && dirty && (
+        <div className="note">
+          <span>Restored unsaved changes from last time.</span>
+          <button type="button" onClick={() => { clearDraft(); setForm(base); setRestored(false); }}>Discard them</button>
         </div>
+      )}
 
-        <div className="space-y-3">
-          <label className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            Type
-          </label>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-            {commandTypes.map((t) => (
-              <button
-                key={t.value}
-                type="button"
-                onClick={() => setType(t.value)}
-                className={`px-3 py-3 rounded-xl border font-bold text-[10px] uppercase tracking-widest ${type === t.value ? "bg-primary/10 border-primary text-primary" : "bg-surface/30 border-border-50 text-muted-foreground"}`}
-              >
-                {t.label}
-              </button>
-            ))}
+      {slash && (
+        <div className="slash">
+          <div className="line">
+            <select className="field" style={{ flex: "0 0 140px" }} aria-label="Scope" value={form.scope} onChange={(e) => set({ scope: e.target.value })}>
+              <option value="guild">Guild</option>
+              <option value="global">Global</option>
+            </select>
+            <input className="field" placeholder="Command description" aria-label="Command description" value={form.description} onChange={(e) => set({ description: e.target.value })} />
           </div>
+          {form.options.map((o, i) => (
+            <div className="line" key={i}>
+              <input className="field" placeholder="Option name" aria-label="Option name" value={o.name} onChange={(e) => setOption(i, { name: e.target.value })} />
+              <input className="field" placeholder="Option description" aria-label="Option description" value={o.description} onChange={(e) => setOption(i, { description: e.target.value })} />
+              <select className="field" style={{ flex: "0 0 110px" }} aria-label="Option type" value={o.type} onChange={(e) => setOption(i, { type: e.target.value })}>
+                {OPTION_TYPES.map((t) => <option key={t}>{t}</option>)}
+              </select>
+              <label className="flex items-center gap-1"><input type="checkbox" checked={o.required} onChange={(e) => setOption(i, { required: e.target.checked })} />Required</label>
+              <button type="button" className="btn" aria-label="Remove option" onClick={() => set({ options: form.options.filter((_, n) => n !== i) })}>✕</button>
+            </div>
+          ))}
+          <button type="button" className="btn" onClick={() => set({ options: [...form.options, { name: "", description: "", type: "string", required: false }] })}>Add option</button>
         </div>
+      )}
 
-        {(type === "slash" || type === "sub-slash") && (
-          <div className="space-y-4 p-6 bg-surface/20 rounded-xl border border-border-50">
-            <div className="grid grid-cols-2 gap-4">
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-muted-foreground">
-                  Scope
-                </label>
-                <select
-                  value={scope}
-                  onChange={(e) => setScope(e.target.value)}
-                  className="w-full px-4 py-3 bg-surface/50 border border-border-50 rounded-xl text-sm font-bold"
-                >
-                  <option value="guild">Guild</option>
-                  <option value="global">Global</option>
-                </select>
-              </div>
-              <div className="space-y-1">
-                <label className="text-[10px] font-black uppercase text-muted-foreground">
-                  Description
-                </label>
-                <input
-                  type="text"
-                  value={description}
-                  onChange={(e) => setDescription(e.target.value)}
-                  placeholder="Command description"
-                  className="w-full px-4 py-3 bg-surface/50 border border-border-50 rounded-xl text-sm font-bold"
-                />
-              </div>
-            </div>
+      <div className="work">
+      <div className="code">
+        <MonacoEditor onMount={(e) => { editor.current = e; }} height="100%" language="zbr" theme="zbr-dark" value={form.body} onChange={(v) => set({ body: v || "" })} beforeMount={beforeMount}
+          options={{ minimap: { enabled: false }, fontSize: 14, fontFamily: "'JetBrains Mono', 'Fira Code', monospace", scrollBeyondLastLine: false, wordWrap: "on", automaticLayout: true, padding: { top: 10 } }} />
+      </div>
+      {panel && <FunctionPanel insert={insert} onClose={() => setPanel(false)} />}
+      </div>
+      <div className="foot">
+        <span className="mono truncate">{filename}</span>
+        <span>{dirty ? "Unsaved changes" : "Saved"} · Ctrl+S</span>
+      </div>
 
-            <div className="space-y-2">
-              <label className="text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-                Options
-              </label>
-              {options.map((opt, i) => (
-                <div
-                  key={i}
-                  className="flex gap-2 items-center bg-surface/30 p-2 rounded-lg"
-                >
-                  <input
-                    type="text"
-                    placeholder="Name"
-                    value={opt.name}
-                    onChange={(e) =>
-                      setOptions(
-                        options.map((o, idx) =>
-                          idx === i ? { ...o, name: e.target.value } : o,
-                        ),
-                      )
-                    }
-                    className="flex-1 px-3 py-2 bg-surface border border-border-50 rounded-lg text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Desc"
-                    value={opt.description}
-                    onChange={(e) =>
-                      setOptions(
-                        options.map((o, idx) =>
-                          idx === i ? { ...o, description: e.target.value } : o,
-                        ),
-                      )
-                    }
-                    className="flex-1 px-3 py-2 bg-surface border border-border-50 rounded-lg text-xs"
-                  />
-                  <select
-                    value={opt.type}
-                    onChange={(e) =>
-                      setOptions(
-                        options.map((o, idx) =>
-                          idx === i ? { ...o, type: e.target.value } : o,
-                        ),
-                      )
-                    }
-                    className="px-3 py-2 bg-surface border border-border-50 rounded-lg text-xs"
-                  >
-                    {[
-                      "string",
-                      "integer",
-                      "boolean",
-                      "user",
-                      "channel",
-                      "role",
-                      "number",
-                    ].map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  <label className="flex items-center text-xs gap-1 font-bold text-muted-foreground">
-                    <input
-                      type="checkbox"
-                      checked={opt.required}
-                      onChange={(e) =>
-                        setOptions(
-                          options.map((o, idx) =>
-                            idx === i
-                              ? { ...o, required: e.target.checked }
-                              : o,
-                          ),
-                        )
-                      }
-                    />{" "}
-                    Required
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setOptions(options.filter((_, idx) => idx !== i))
-                    }
-                    className="text-red-500 font-bold px-2"
-                  >
-                    X
-                  </button>
-                </div>
-              ))}
-              <button
-                type="button"
-                onClick={() =>
-                  setOptions([
-                    ...options,
-                    {
-                      name: "",
-                      description: "",
-                      type: "string",
-                      required: false,
-                    },
-                  ])
-                }
-                className="w-full py-2 bg-primary/20 text-primary rounded-lg text-xs font-black uppercase tracking-widest hover:bg-primary/30"
-              >
-                + Add Option
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="space-y-3">
-          <label className="block text-[10px] font-black uppercase tracking-widest text-muted-foreground">
-            Command Body
-          </label>
-          <div
-            className="bg-[#282c34] border border-border-50 rounded-2xl shadow-2xl"
-            style={{ overflow: "visible" }}
-          >
-            <div className="flex items-center justify-between px-4 py-2 border-b border-border-50 bg-surface-20 rounded-t-2xl">
-              <div className="flex items-center">
-                <div className="flex space-x-1.5 mr-4">
-                  <div className="h-2.5 w-2.5 rounded-full bg-red-500"></div>
-                  <div className="h-2.5 w-2.5 rounded-full bg-yellow-500"></div>
-                  <div className="h-2.5 w-2.5 rounded-full bg-green-500"></div>
-                </div>
-                <p className="text-[10px] font-black text-muted-foreground uppercase">
-                  {derivedFilename}
-                </p>
-              </div>
-            </div>
-            <MonacoEditor
-              height="600px"
-              language="zbr"
-              theme="zbr-dark"
-              value={code}
-              onChange={handleCodeChange}
-              beforeMount={handleBeforeMount}
-              options={{
-                minimap: { enabled: false },
-                fontSize: 14,
-                fontFamily: "'JetBrains Mono', 'Fira Code', monospace",
-                lineNumbers: "on",
-                scrollBeyondLastLine: false,
-                wordWrap: "on",
-                automaticLayout: true,
-                suggestOnTriggerCharacters: true,
-                quickSuggestions: true,
-                fixedOverflowWidgets: false,
-              }}
-            />
-          </div>
-        </div>
-
-        <button
-          type="submit"
-          onClick={handleSubmit}
-          disabled={saving}
-          className="w-full py-4 bg-primary text-accent-foreground rounded-2xl font-black text-xs uppercase tracking-widest hover:bg-primary/90 transition-all"
-        >
-          {saving ? "SAVING..." : isNew ? "CREATE COMMAND" : "SAVE CHANGES"}
-        </button>
-      </form>
-    </div>
+      <ConfirmationModal isOpen={deleting} onClose={() => setDeleting(false)} onConfirm={remove} title="Delete command" description={`Delete "${base.name}"? This cannot be undone.`} confirmText="Delete" />
+    </form>
   );
 }
