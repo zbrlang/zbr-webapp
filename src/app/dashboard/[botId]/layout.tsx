@@ -42,8 +42,8 @@ export default function BotLayout({ children }: { children: React.ReactNode }) {
             <Link key={t} href={`/dashboard/${botId}/${t}`} className="capitalize" aria-current={section === t ? "page" : undefined}>{t}</Link>
           ))}
           <div className="foot">
-            <a href="https://zbrlang.tech/docs" target="_blank" rel="noopener noreferrer">Docs ↗</a>
-            <a href="https://zbrlang.tech/docs/guides/webapp-getting-started" target="_blank" rel="noopener noreferrer">Help ↗</a>
+            <a href="https://zbrlang.org/docs" target="_blank" rel="noopener noreferrer">Docs ↗</a>
+            <a href="https://zbrlang.org/docs/guides/webapp-getting-started" target="_blank" rel="noopener noreferrer">Help ↗</a>
           </div>
         </nav>
         <main className="main">{children}</main>
