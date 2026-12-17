@@ -48,7 +48,7 @@ export default function TopBar({ crumb, children }: { crumb?: React.ReactNode; c
     <header className="bar">
       <Link href="/dashboard" className="logo">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="https://zbrlang.tech/images/zbr-icon.png" alt="" />
+        <img src="https://zbrlang.org/images/zbr-icon.png" alt="" />
         <span className={crumb ? "hide-small" : undefined}>ZBR</span>
       </Link>
       {crumb && <><span className="dim">/</span><Link href="/dashboard" className="hide-small dim hover:underline">Bots</Link><span className="dim hide-small">/</span><span className="crumb">{crumb}</span></>}
@@ -68,9 +68,9 @@ export default function TopBar({ crumb, children }: { crumb?: React.ReactNode; c
               <Link href="/dashboard/settings">Settings</Link>
               <button onClick={toggleTheme}>Switch light / dark</button>
               <hr />
-              <a href="https://zbrlang.tech/docs" target="_blank" rel="noopener noreferrer">Docs</a>
-              <a href="https://zbrlang.tech/docs/guides/webapp-getting-started" target="_blank" rel="noopener noreferrer">Help</a>
-              <a href="https://zbrlang.tech" target="_blank" rel="noopener noreferrer">Website</a>
+              <a href="https://zbrlang.org/docs" target="_blank" rel="noopener noreferrer">Docs</a>
+              <a href="https://zbrlang.org/docs/guides/webapp-getting-started" target="_blank" rel="noopener noreferrer">Help</a>
+              <a href="https://zbrlang.org" target="_blank" rel="noopener noreferrer">Website</a>
               <a href="https://github.com/zbrlang" target="_blank" rel="noopener noreferrer">GitHub</a>
               <hr />
               <button onClick={() => setLeaving(true)}>Log out</button>
