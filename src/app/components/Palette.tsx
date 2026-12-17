@@ -33,7 +33,7 @@ export default function Palette({ onClose }: { onClose: () => void }) {
     { label: "Profile", hint: "account", run: go("/dashboard/profile") },
     { label: "Account settings", hint: "account", run: go("/dashboard/settings") },
     { label: "Switch light / dark", hint: "action", run: toggleTheme },
-    { label: "Open the docs", hint: "new tab", run: () => window.open("https://zbrlang.tech/docs", "_blank", "noopener") },
+    { label: "Open the docs", hint: "new tab", run: () => window.open("https://zbrlang.org/docs", "_blank", "noopener") },
   ];
   const found = items.filter((i) => `${i.label} ${i.hint}`.toLowerCase().includes(query.toLowerCase())).slice(0, 40);
   const pick = (i: Item) => { onClose(); i.run(); };
