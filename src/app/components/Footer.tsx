@@ -1,7 +1,7 @@
 const COLUMNS = [
-  ["Product", [["Documentation", "https://zbrlang.tech/docs"], ["API", "https://zbrlang.tech/api"], ["Support Bot", "https://zbrlang.tech/support-bot"], ["GitHub", "https://github.com/zbrlang"]]],
-  ["Ecosystem", [["Website", "https://zbrlang.tech"], ["Extensions", "https://zbrlang.tech/extensions"], ["Releases", "https://github.com/zbrlang/zbr/releases"], ["CLI", "https://www.npmjs.com/package/@zbrlang/zbr"]]],
-  ["Legal", [["Privacy Policy", "https://zbrlang.tech/privacy"], ["Terms of Service", "https://zbrlang.tech/terms"], ["Support", "https://zbrlang.tech/contact"]]],
+  ["Product", [["Documentation", "https://zbrlang.org/docs"], ["API", "https://zbrlang.org/api"], ["Support Bot", "https://zbrlang.org/support-bot"], ["GitHub", "https://github.com/zbrlang"]]],
+  ["Ecosystem", [["Website", "https://zbrlang.org"], ["Extensions", "https://zbrlang.org/extensions"], ["Releases", "https://github.com/zbrlang/zbr/releases"], ["CLI", "https://www.npmjs.com/package/@zbrlang/zbr"]]],
+  ["Legal", [["Privacy Policy", "https://zbrlang.org/privacy"], ["Terms of Service", "https://zbrlang.org/terms"], ["Support", "https://zbrlang.org/contact"]]],
 ] as const;
 
 export default function Footer() {
