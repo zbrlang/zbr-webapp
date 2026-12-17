@@ -72,7 +72,7 @@ export default function Dashboard() {
           <h2 className="mt-8 mb-3">Learn ZBR</h2>
           <div className="tiles">
             {[["Getting started", "Build your first bot in the webapp.", "/docs/guides/webapp-getting-started"], ["Functions", "What every Z function does.", "/docs"], ["Changelog", "What changed in each release.", "/docs/changelog"], ["Get help", "The support bot and community.", "/support-bot"]].map(([title, about, path]) => (
-              <a key={title} href={`https://zbrlang.tech${path}`} target="_blank" rel="noopener noreferrer"><b>{title} ↗</b><span>{about}</span></a>
+              <a key={title} href={`https://zbrlang.org${path}`} target="_blank" rel="noopener noreferrer"><b>{title} ↗</b><span>{about}</span></a>
             ))}
           </div>
         </div>
