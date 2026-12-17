@@ -22,11 +22,11 @@ export const metadata: Metadata = {
     title: "ZBR Dashboard",
     description:
       "Dashboard for managing ZBR Discord bots",
-    url: "https://app.zbrlang.tech/",
+    url: "https://app.zbrlang.org/",
     siteName: "ZBRLang",
     locale: "en_US",
     type: "website",
-    images: [{ url: "https://zbrlang.tech/images/zbr-winter.png" }],
+    images: [{ url: "https://zbrlang.org/images/zbr-winter.png" }],
   },
   twitter: {
     card: "summary",
@@ -46,7 +46,7 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <link rel="icon" href="https://zbrlang.tech/images/zbr-winter.png" />
+        <link rel="icon" href="https://zbrlang.org/images/zbr-winter.png" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
