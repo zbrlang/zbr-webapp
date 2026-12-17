@@ -10,7 +10,7 @@ export default function LoginPage() {
     <div className="login">
       <header>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src="https://zbrlang.tech/images/zbr-icon.png" alt="" />
+        <img src="https://zbrlang.org/images/zbr-icon.png" alt="" />
         <b>ZBR</b>
       </header>
       <main>
@@ -29,10 +29,10 @@ export default function LoginPage() {
         </ul>
       </main>
       <footer>
-        <a href="https://zbrlang.tech">Website</a>
-        <a href="https://zbrlang.tech/docs">Docs</a>
-        <a href="https://zbrlang.tech/terms">Terms</a>
-        <a href="https://zbrlang.tech/privacy">Privacy</a>
+        <a href="https://zbrlang.org">Website</a>
+        <a href="https://zbrlang.org/docs">Docs</a>
+        <a href="https://zbrlang.org/terms">Terms</a>
+        <a href="https://zbrlang.org/privacy">Privacy</a>
       </footer>
     </div>
   );
