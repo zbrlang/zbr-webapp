@@ -8,7 +8,7 @@ export default function ExportGuideModal({ isOpen, onClose, onConfirm }: { isOpe
     <Dialog title="Export project" onClose={onClose}>
       <p className="dim">You are about to export your bot&apos;s configuration. To run it locally:</p>
       <ol style={{ listStyle: "decimal", paddingLeft: 20, margin: "12px 0" }}>
-        <li>Install the ZBR CLI with the <a className="underline" href="https://zbrlang.tech/docs/guides/installation" target="_blank" rel="noopener noreferrer">installation guide</a>.</li>
+        <li>Install the ZBR CLI with the <a className="underline" href="https://zbrlang.org/docs/guides/installation" target="_blank" rel="noopener noreferrer">installation guide</a>.</li>
         <li>Unzip the download and open a terminal in that folder.</li>
         <li>Run <code className="mono">zbr run</code>. <button className="underline cursor-pointer" onClick={() => navigator.clipboard.writeText("zbr run")}>Copy</button></li>
       </ol>
