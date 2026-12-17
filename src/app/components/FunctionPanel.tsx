@@ -25,7 +25,7 @@ export default function FunctionPanel({ insert, onClose }: { insert: (snippet: s
           </button>
         ))}
         {found.length > 80 && <p className="dim p-2">Search to narrow down the other {found.length - 80}.</p>}
-        <a className="p-2 block underline" href="https://zbrlang.tech/docs" target="_blank" rel="noopener noreferrer">Full docs ↗</a>
+        <a className="p-2 block underline" href="https://zbrlang.org/docs" target="_blank" rel="noopener noreferrer">Full docs ↗</a>
       </div>
     </aside>
   );
