@@ -15,6 +15,18 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://app.zbrlang.org"),
+  alternates: { canonical: "./" },
+  // Login-gated dashboard: keep it out of search results (the marketing site is zbrlang.org).
+  robots: { index: false, follow: false },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "48x48" },
+      { url: "/favicon-48x48.png", sizes: "48x48", type: "image/png" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: "/apple-touch-icon.png",
+  },
   title: "ZBR Dashboard",
   description:
     "Dashboard for managing ZBR Discord bots",
@@ -46,7 +58,6 @@ export default function RootLayout({
       suppressHydrationWarning
     >
       <head>
-        <link rel="icon" href="https://zbrlang.org/images/zbr-winter.png" />
         <script
           dangerouslySetInnerHTML={{
             __html: `
