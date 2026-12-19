@@ -4,11 +4,13 @@ import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import type { OnMount } from "@monaco-editor/react";
 import useSWR, { useSWRConfig } from "swr";
 import { toast } from "sonner";
 import { fetcher } from "@/lib/swr";
 import { ZBR_LANGUAGE_CONFIG, ZBR_TOKENS_PROVIDER, ZBR_THEME } from "@/lib/zbr-monaco";
 import { getZBRCompletions } from "@/lib/zbr-completions";
+import { diagnose, type Marker } from "@/lib/zbr-diagnostics";
 import { fileName, parseOptions, presetKey, type Option } from "@/lib/commands";
 import FunctionPanel from "../../../../components/FunctionPanel";
 import ConfirmationModal from "../../../../components/ConfirmationModal";
@@ -80,16 +82,40 @@ function Editor({ botId, commandId, saved }: { botId: string; commandId: string;
   const formRef = useRef<HTMLFormElement>(null);
   const editor = useRef<Parameters<import("@monaco-editor/react").OnMount>[0] | null>(null);
   const [panel, setPanel] = useState(() => window.innerWidth >= 1200);
+  const [problems, setProblems] = useState<Marker[]>([]);
+  const [showProblems, setShowProblems] = useState(false);
+  const checking = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const dirty = JSON.stringify(form) !== JSON.stringify(base);
   const slash = form.type === "slash" || form.type === "sub-slash";
   const filename = fileName(form.name);
+  const errors = problems.filter((p) => p.severity === "error").length;
+  const hints = problems.length - errors;
 
   const set = (patch: Partial<Form>) => setForm((f) => ({ ...f, ...patch }));
   const setOption = (i: number, patch: Partial<Option>) => set({ options: form.options.map((o, n) => (n === i ? { ...o, ...patch } : o)) });
   const clearDraft = () => { localStorage.removeItem(draftKey); localStorage.removeItem(`zbr-draft-${commandId}`); };
 
   useEffect(() => { if (isNew) sessionStorage.removeItem(presetKey(botId)); }, [isNew, botId]);
+  useEffect(() => () => { if (checking.current) clearTimeout(checking.current); }, []);
+
+  const mount: OnMount = (instance, monaco) => {
+    editor.current = instance;
+    const model = instance.getModel();
+    if (!model) return;
+    const run = () => setProblems(diagnose(monaco, model));
+    run();
+    instance.onDidChangeModelContent(() => {
+      if (checking.current) clearTimeout(checking.current);
+      checking.current = setTimeout(run, 300);
+    });
+  };
+
+  const jump = (m: Marker) => {
+    editor.current?.setPosition({ lineNumber: m.line, column: m.column });
+    editor.current?.revealLineInCenter(m.line);
+    editor.current?.focus();
+  };
 
   const insert = (snippet: string) => {
     const current = editor.current;
@@ -218,14 +244,32 @@ function Editor({ botId, commandId, saved }: { botId: string; commandId: string;
 
       <div className="work">
       <div className="code">
-        <MonacoEditor onMount={(e) => { editor.current = e; }} height="100%" language="zbr" theme="zbr-dark" value={form.body} onChange={(v) => set({ body: v || "" })} beforeMount={beforeMount}
+        <MonacoEditor onMount={mount} height="100%" language="zbr" theme="zbr-dark" value={form.body} onChange={(v) => set({ body: v || "" })} beforeMount={beforeMount}
           options={{ minimap: { enabled: false }, fontSize: 14, fontFamily: "'JetBrains Mono', 'Fira Code', monospace", scrollBeyondLastLine: false, wordWrap: "on", automaticLayout: true, padding: { top: 10 } }} />
       </div>
       {panel && <FunctionPanel insert={insert} onClose={() => setPanel(false)} />}
       </div>
+      {showProblems && problems.length > 0 && (
+        <ul className="problems" aria-label="Problems">
+          {problems.map((p, i) => (
+            <li key={i}>
+              <button type="button" onClick={() => jump(p)}>
+                <b>{p.severity === "error" ? "Error" : "Hint"}</b>
+                <span className="mono">{p.line}:{p.column}</span>
+                <span>{p.message}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div className="foot">
         <span className="mono truncate">{filename}</span>
-        <span>{dirty ? "Unsaved changes" : "Saved"} · Ctrl+S</span>
+        <span>
+          <button type="button" className="problems-toggle" aria-expanded={showProblems} disabled={problems.length === 0} onClick={() => setShowProblems(!showProblems)}>
+            {problems.length === 0 ? "No problems" : `${errors} error${errors === 1 ? "" : "s"}, ${hints} hint${hints === 1 ? "" : "s"}`}
+          </button>
+          {" · "}{dirty ? "Unsaved changes" : "Saved"} · Ctrl+S
+        </span>
       </div>
 
       <ConfirmationModal isOpen={deleting} onClose={() => setDeleting(false)} onConfirm={remove} title="Delete command" description={`Delete "${base.name}"? This cannot be undone.`} confirmText="Delete" />
