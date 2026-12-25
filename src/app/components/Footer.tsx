@@ -16,7 +16,7 @@ export default function Footer() {
           </nav>
         ))}
       </div>
-      <p className="dim">© 2026 ZBRLang. All rights reserved.</p>
+      <p className="dim">© 2026 ZBRLang, grown at <a href="https://zerogrove.com" target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "underline" }}>Zerogrove</a></p>
     </footer>
   );
 }
